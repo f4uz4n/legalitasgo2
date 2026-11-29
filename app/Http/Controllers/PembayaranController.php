@@ -477,37 +477,7 @@ class PembayaranController extends Controller
             'alasan' => 'required|string|min:10|max:500',
         ]);
 
-        $angsuran->load('penghuni');
-        $lama = (float) $angsuran->jumlah_bayar;
-        $lunasLama = $angsuran->status === 'lunas';
-        $lewat = $angsuran->tanggal_jatuh_tempo && $angsuran->tanggal_jatuh_tempo->isPast();
-        $bukti = $angsuran->bukti_bayar;
-
-        DB::transaction(function () use ($angsuran, $lama, $lunasLama, $lewat, $validated) {
-            $penghuni = $angsuran->penghuni;
-            $penghuni->sisa_angsuran = (float) $penghuni->sisa_angsuran + $lama;
-            if ($penghuni->status === 'lunas') {
-                $penghuni->status = 'aktif';
-            }
-            if ($lunasLama) {
-                $penghuni->sisa_tempo = (int) $penghuni->sisa_tempo + 1;
-                $this->sesuaikanTunggakan($penghuni, true, false, $lewat);
-            }
-            $penghuni->save();
-
-            KasMasuk::where('angsuran_id', $angsuran->id)->delete();
-            PengambilanKwitansi::where('angsuran_id', $angsuran->id)->delete();
-
-            $angsuran->update([
-                'jumlah_bayar' => 0,
-                'tanggal_bayar' => null,
-                'status' => $lewat ? 'terlambat' : 'belum_bayar',
-                'keterangan' => 'Pembayaran dihapus. Alasan: ' . $validated['alasan'],
-                'bukti_bayar' => null,
-            ]);
-        });
-
-        $this->hapusBerkasAngsuran($bukti);
+        $angsuran->batalkanPembayaran($validated['alasan']);
 
         return redirect()->route('pembayaran.index')->with('success', 'Pembayaran angsuran berhasil dihapus.');
     }

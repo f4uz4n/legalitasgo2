@@ -165,6 +165,13 @@ class KasController extends Controller
 
     public function destroyMasuk(KasMasuk $kasMasuk)
     {
+        $angsuran = $kasMasuk->angsuran;
+        if ($angsuran && (float) $angsuran->jumlah_bayar > 0) {
+            $angsuran->batalkanPembayaran('Kas masuk dihapus');
+
+            return redirect()->route('kas.index')->with('success', 'Kas masuk dan pembayaran angsurannya berhasil dihapus. Uang masuk serta saldo ikut menyesuaikan.');
+        }
+
         $this->hapusBuktiSendiri($kasMasuk->bukti_file);
         $kasMasuk->delete();
         return redirect()->route('kas.index')->with('success', 'Kas masuk berhasil dihapus.');

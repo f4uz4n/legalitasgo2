@@ -134,6 +134,53 @@ class Penghuni extends Model
         return true;
     }
 
+    /**
+     * Samakan tagihan yang belum dibayar dengan nominal angsuran rekap.
+     * Cicilan yang sudah ada pembayarannya dibiarkan.
+     * Sisa pembayaran mengikuti jumlah tagihan bulanan yang belum dibayar.
+     */
+    public function sesuaikanNominalBelumBayar(): int
+    {
+        $nominal = (int) round((float) $this->nominal_angsuran);
+        $belum = $this->angsuran()
+            ->where(function ($query) {
+                $query->whereNull('jumlah_bayar')->orWhere('jumlah_bayar', '<=', 0);
+            })
+            ->orderBy('tanggal_jatuh_tempo')
+            ->orderBy('angsuran_ke')
+            ->get()
+            ->values();
+
+        if ($belum->isEmpty() || $nominal < 1) {
+            return 0;
+        }
+
+        $target = (int) round((float) $this->sisa_angsuran);
+        $jumlah = array_fill(0, $belum->count(), $nominal);
+        $terakhir = $target - $nominal * ($belum->count() - 1);
+        if ($terakhir > 0) {
+            $jumlah[$belum->count() - 1] = $terakhir;
+        }
+
+        $diubah = 0;
+        foreach ($belum as $i => $baris) {
+            if ((int) round((float) $baris->jumlah_angsuran) === $jumlah[$i]) {
+                continue;
+            }
+            $baris->update(['jumlah_angsuran' => $jumlah[$i]]);
+            $diubah++;
+        }
+
+        $sisaBaru = array_sum($jumlah);
+        if ((int) round((float) $this->sisa_angsuran) !== $sisaBaru) {
+            $this->sisa_angsuran = $sisaBaru;
+            $this->save();
+            $diubah++;
+        }
+
+        return $diubah;
+    }
+
     public function kasMasuk()
     {
         return $this->hasMany(KasMasuk::class);

@@ -177,17 +177,23 @@ class PenghuniController extends Controller
             }
         }
 
+        $nominalLama = (int) round((float) $penghuni->nominal_angsuran);
         $penghuni->update($data);
         $penghuni->refresh();
+        $nominalBerubah = $nominalLama !== (int) round((float) $penghuni->nominal_angsuran);
         $jadwalBaru = $penghuni->buatJadwalSisa();
+        $tagihanDiubah = 0;
+        if (!$jadwalBaru && $nominalBerubah) {
+            $tagihanDiubah = $penghuni->sesuaikanNominalBelumBayar();
+        }
 
         $pesan = 'Data pengangsur berhasil diperbarui.';
         if ($jadwalBaru) {
             $pesan .= (int) $penghuni->sisa_tempo > 0
                 ? ' Jadwal sisa tempo disesuaikan.'
                 : ' Jadwal angsuran dikosongkan karena sisa tempo 0.';
-        } else {
-            $pesan .= ' Jadwal yang sudah ada pembayaran tidak diubah.';
+        } elseif ($tagihanDiubah > 0) {
+            $pesan .= ' Tagihan bulanan yang belum dibayar disesuaikan dengan nominal angsuran. Cicilan yang sudah dibayar tidak diubah.';
         }
 
         return redirect()->route('penghuni.show', $penghuni)->with('success', $pesan);

@@ -118,7 +118,7 @@
         <p class="text-muted small mt-3 mb-0">
             Angsuran otomatis = (harga − uang muka) ÷ tempo. Sisa pembayaran otomatis = sisa tempo × angsuran.
             Kedua angka tetap bisa diisi manual bila rekap memakai pembulatan atau skema cash lunak.
-            Jadwal yang dibuat hanya sisa tempo yang masih berjalan; tunggakan ditandai terlambat. Pembayaran lama tidak dicatat ulang sebagai kas masuk.
+            Jadwal yang dibuat hanya sisa tempo yang masih berjalan; tunggakan ditandai terlambat. Jika nominal angsuran diubah, tagihan bulanan yang belum dibayar ikut berubah. Cicilan yang sudah dibayar tidak diubah dan tidak dicatat ulang sebagai kas masuk.
         </p>
     </div>
 </div>

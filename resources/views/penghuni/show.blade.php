@@ -126,14 +126,25 @@
 
 <!-- Jadwal Angsuran -->
 <div class="content-card">
-    <div class="card-header">
+    <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-2">
         <span><i class="bi bi-calendar3 me-2"></i>Jadwal Angsuran</span>
+        @if(auth()->user()->isAdmin() && $penghuni->angsuran->isNotEmpty())
+        <div class="d-flex gap-2">
+            <button type="button" class="btn btn-sm btn-outline-danger" id="btn-hapus-terpilih" disabled>Hapus terpilih</button>
+            <button type="button" class="btn btn-sm btn-danger" id="btn-hapus-semua">Hapus semua</button>
+        </div>
+        @endif
     </div>
     <div class="card-body p-0">
         <div class="table-responsive">
             <table class="table table-modern">
                 <thead>
                     <tr>
+                        @if(auth()->user()->isAdmin())
+                        <th style="width: 36px;">
+                            <input type="checkbox" class="form-check-input" id="centang-semua-cicilan" title="Centang semua tagihan">
+                        </th>
+                        @endif
                         <th>Ke-</th>
                         <th>Jatuh Tempo</th>
                         <th>Jumlah</th>
@@ -146,6 +157,11 @@
                 <tbody>
                     @foreach($penghuni->angsuran as $a)
                     <tr>
+                        @if(auth()->user()->isAdmin())
+                        <td>
+                            <input type="checkbox" class="form-check-input centang-cicilan" value="{{ $a->id }}">
+                        </td>
+                        @endif
                         <td><span class="badge bg-light text-dark">{{ $a->angsuran_ke }}</span></td>
                         <td>{{ $a->tanggal_jatuh_tempo->format('d/m/Y') }}</td>
                         <td>Rp {{ number_format($a->jumlah_angsuran, 0, ',', '.') }}</td>
@@ -153,11 +169,22 @@
                         <td>{{ $a->jumlah_bayar > 0 ? 'Rp ' . number_format($a->jumlah_bayar, 0, ',', '.') : '-' }}</td>
                         <td><span class="badge badge-status bg-{{ $a->status_color }} bg-opacity-10 text-{{ $a->status_color }}">{{ $a->status_label }}</span></td>
                         <td>
-                            @if($a->status !== 'lunas')
+                            <div class="d-inline-flex gap-1">
+                            @if(auth()->user()->isAdmin())
+                            <a href="{{ route('pembayaran.edit', ['angsuran' => $a, 'asal' => $penghuni->id]) }}" class="btn btn-sm btn-outline-warning" title="Ubah"><i class="bi bi-pencil"></i></a>
+                            <button type="button" class="btn btn-sm btn-outline-danger btn-hapus-tagihan" title="Hapus"
+                                    data-id="{{ $a->id }}"
+                                    data-ke="{{ $a->angsuran_ke }}"
+                                    data-nama="{{ $penghuni->nama_lengkap }}">
+                                <i class="bi bi-trash"></i>
+                            </button>
+                            @endif
+                            @if($a->status !== 'lunas' && auth()->user()->isAdmin())
                             <a href="{{ route('pembayaran.create', ['angsuran_id' => $a->id]) }}" class="btn btn-sm btn-primary rounded-3"><i class="bi bi-cash me-1"></i> Bayar</a>
-                            @else
+                            @elseif($a->status === 'lunas')
                             <span class="text-success"><i class="bi bi-check-circle"></i></span>
                             @endif
+                            </div>
                         </td>
                     </tr>
                     @endforeach
@@ -166,4 +193,7 @@
         </div>
     </div>
 </div>
+@if(auth()->user()->isAdmin())
+@include('pembayaran._modal_hapus_tagihan')
+@endif
 @endsection

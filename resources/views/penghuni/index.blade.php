@@ -103,7 +103,7 @@
                             <div class="d-flex align-items-center gap-1">
                                 <a href="{{ route('penghuni.show', $p) }}" class="btn btn-sm btn-outline-primary" title="Detail"><i class="bi bi-eye"></i></a>
                                 <a href="{{ route('penghuni.edit', $p) }}" class="btn btn-sm btn-outline-secondary" title="Edit"><i class="bi bi-pencil"></i></a>
-                                <form action="{{ route('penghuni.destroy', $p) }}" method="POST" onsubmit="return confirm('Hapus data pengangsur ini?')" class="d-inline">
+                                <form action="{{ route('penghuni.destroy', $p) }}" method="POST" onsubmit="return confirm('Hapus pengangsur ini beserta tagihan bulanan dan riwayat pembayarannya?')" class="d-inline">
                                     @csrf @method('DELETE')
                                     <button class="btn btn-sm btn-outline-danger" title="Hapus"><i class="bi bi-trash"></i></button>
                                 </form>

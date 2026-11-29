@@ -201,8 +201,9 @@ class PenghuniController extends Controller
 
     public function destroy(Penghuni $penghuni)
     {
-        $penghuni->delete();
-        return redirect()->route('penghuni.index')->with('success', 'Data pengangsur berhasil dihapus.');
+        $penghuni->hapusBesertaCatatan();
+
+        return redirect()->route('penghuni.index')->with('success', 'Data pengangsur, tagihan bulanan, dan riwayat pembayarannya berhasil dihapus.');
     }
 
     private function aturanPengangsur(bool $wajibStatus = false): array

@@ -5,6 +5,8 @@ namespace App\Models;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 
 class Penghuni extends Model
 {
@@ -238,5 +240,112 @@ class Penghuni extends Model
     public function getTunggakanLabelAttribute(): string
     {
         return (int) $this->tunggakan > 0 ? (int) $this->tunggakan . 'X' : '-';
+    }
+
+    /**
+     * Hapus pengangsur beserta jadwal bulanan, riwayat pembayaran, kas, kwitansi, dan legalitasnya.
+     */
+    public function hapusBesertaCatatan(): void
+    {
+        $berkas = $this->kumpulkanBerkasCatatan();
+
+        DB::transaction(function () {
+            $angsuranIds = $this->angsuran()->pluck('id');
+            $kas = KasMasuk::query()
+                ->where(function ($query) use ($angsuranIds) {
+                    $query->where('penghuni_id', $this->id);
+                    if ($angsuranIds->isNotEmpty()) {
+                        $query->orWhereIn('angsuran_id', $angsuranIds);
+                    }
+                })
+                ->pluck('id');
+
+            if ($kas->isNotEmpty()) {
+                KasMasuk::whereIn('id', $kas)->delete();
+            }
+
+            PengambilanKwitansi::query()
+                ->where(function ($query) use ($angsuranIds) {
+                    $query->where('penghuni_id', $this->id);
+                    if ($angsuranIds->isNotEmpty()) {
+                        $query->orWhereIn('angsuran_id', $angsuranIds);
+                    }
+                })
+                ->delete();
+
+            $this->angsuran()->delete();
+
+            $legalitas = $this->legalitas()->first();
+            if ($legalitas) {
+                $legalitas->timeline()->delete();
+                $legalitas->delete();
+            }
+
+            $userId = $this->user_id;
+            $this->delete();
+
+            if ($userId && !Penghuni::where('user_id', $userId)->exists()) {
+                $user = User::find($userId);
+                if ($user && $user->isWarga()) {
+                    DB::table('sessions')->where('user_id', $user->id)->delete();
+                    $user->delete();
+                }
+            }
+        });
+
+        $this->hapusBerkasCatatan($berkas);
+    }
+
+    private function kumpulkanBerkasCatatan(): array
+    {
+        $angsuranIds = $this->angsuran()->pluck('id');
+        $kas = KasMasuk::query()
+            ->where(function ($query) use ($angsuranIds) {
+                $query->where('penghuni_id', $this->id);
+                if ($angsuranIds->isNotEmpty()) {
+                    $query->orWhereIn('angsuran_id', $angsuranIds);
+                }
+            })
+            ->pluck('bukti_file');
+
+        $dokumen = collect();
+        $legalitas = $this->legalitas()->first();
+        if ($legalitas) {
+            $dokumen = $legalitas->timeline()->pluck('dokumen_file');
+        }
+
+        return $this->angsuran()->pluck('bukti_bayar')
+            ->merge($kas)
+            ->merge($dokumen)
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+    }
+
+    private function hapusBerkasCatatan(array $berkas): void
+    {
+        foreach ($berkas as $path) {
+            if (!is_string($path) || $path === '') {
+                continue;
+            }
+            $boleh = str_starts_with($path, 'bukti-angsuran/')
+                || str_starts_with($path, 'bukti-kas/')
+                || str_starts_with($path, 'dokumen-legalitas/');
+            if (!$boleh || $this->berkasMasihDipakai($path)) {
+                continue;
+            }
+            if (Storage::disk('public')->exists($path)) {
+                Storage::disk('public')->delete($path);
+            }
+        }
+    }
+
+    private function berkasMasihDipakai(string $path): bool
+    {
+        return Angsuran::where('bukti_bayar', $path)->exists()
+            || KasMasuk::where('bukti_file', $path)->exists()
+            || KasKeluar::where('bukti_file', $path)->exists()
+            || TimelineLegalitas::where('dokumen_file', $path)->exists();
     }
 }

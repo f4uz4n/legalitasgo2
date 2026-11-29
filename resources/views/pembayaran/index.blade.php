@@ -289,8 +289,14 @@
             <span class="fw-bold text-dark"><i class="bi bi-table text-primary me-1"></i> Daftar Jadwal &amp; Pembayaran Angsuran</span>
             <span class="badge bg-light text-primary border">{{ $angsuran->total() }} Data Ditemukan</span>
         </div>
-        <div class="small text-muted">
-            Halaman <strong>{{ $angsuran->currentPage() }}</strong> dari <strong>{{ $angsuran->lastPage() }}</strong>
+        <div class="d-flex align-items-center gap-2">
+            @if(Auth::user()->isAdmin())
+            <button type="button" class="btn btn-sm btn-outline-danger" id="btn-hapus-terpilih" disabled>Hapus terpilih</button>
+            <button type="button" class="btn btn-sm btn-danger" id="btn-hapus-semua">Hapus semua</button>
+            @endif
+            <div class="small text-muted">
+                Halaman <strong>{{ $angsuran->currentPage() }}</strong> dari <strong>{{ $angsuran->lastPage() }}</strong>
+            </div>
         </div>
     </div>
 
@@ -298,6 +304,11 @@
         <table class="table table-custom table-hover align-middle mb-0">
             <thead>
                 <tr>
+                    @if(Auth::user()->isAdmin())
+                    <th style="width: 36px;">
+                        <input type="checkbox" class="form-check-input" id="centang-semua-cicilan" title="Centang semua di halaman ini">
+                    </th>
+                    @endif
                     <th style="width: 105px;">Blok Kavling</th>
                     <th>Nama Warga</th>
                     <th style="width: 95px;">Cicilan</th>
@@ -320,6 +331,11 @@
                     $isPdf   = ($fileExt === 'pdf');
                 @endphp
                 <tr class="{{ $isOverdue ? 'table-danger table-opacity-10' : '' }}">
+                    @if(Auth::user()->isAdmin())
+                    <td>
+                        <input type="checkbox" class="form-check-input centang-cicilan" value="{{ $a->id }}">
+                    </td>
+                    @endif
                     <!-- Blok Kavling -->
                     <td>
                         <span class="badge bg-primary text-white fw-bold px-2.5 py-1.5" style="font-size: 0.82rem; letter-spacing: 0.5px;">
@@ -491,10 +507,16 @@
                                 <i class="bi bi-receipt"></i> <span class="d-none d-lg-inline">Kwitansi</span>
                             </a>
 
-                            @if(Auth::user()->isAdmin() && (float) $a->jumlah_bayar > 0)
-                            <a href="{{ route('pembayaran.edit', $a) }}" class="btn btn-sm btn-outline-warning" title="Ubah atau hapus pembayaran">
+                            @if(Auth::user()->isAdmin())
+                            <a href="{{ route('pembayaran.edit', $a) }}" class="btn btn-sm btn-outline-warning" title="Ubah data bayar bulanan">
                                 <i class="bi bi-pencil"></i>
                             </a>
+                            <button type="button" class="btn btn-sm btn-outline-danger btn-hapus-tagihan" title="Hapus data bayar bulanan"
+                                    data-id="{{ $a->id }}"
+                                    data-ke="{{ $a->angsuran_ke }}"
+                                    data-nama="{{ $a->penghuni->nama_lengkap ?? '-' }}">
+                                <i class="bi bi-trash"></i>
+                            </button>
                             @endif
                             @if(Auth::user()->isAdmin() && $a->status !== 'lunas')
                             <a href="{{ route('pembayaran.create', ['angsuran_id' => $a->id]) }}" class="btn btn-sm btn-primary" title="Catat Pembayaran">
@@ -506,7 +528,7 @@
                 </tr>
                 @empty
                 <tr>
-                    <td colspan="9" class="text-center py-5 text-muted">
+                    <td colspan="{{ Auth::user()->isAdmin() ? 10 : 9 }}" class="text-center py-5 text-muted">
                         <div class="mb-2">
                             <i class="bi bi-inbox fs-1 text-muted opacity-50"></i>
                         </div>
@@ -597,6 +619,12 @@
                             <a href="{{ route('pembayaran.edit', $bayar) }}" class="btn btn-sm btn-outline-warning">
                                 <i class="bi bi-pencil"></i> Ubah
                             </a>
+                            <button type="button" class="btn btn-sm btn-outline-danger btn-hapus-tagihan" title="Hapus"
+                                    data-id="{{ $bayar->id }}"
+                                    data-ke="{{ $bayar->angsuran_ke }}"
+                                    data-nama="{{ $bayar->penghuni->nama_lengkap ?? '-' }}">
+                                <i class="bi bi-trash"></i>
+                            </button>
                             @endif
                         </div>
                     </td>
@@ -617,6 +645,7 @@
 </div>
 </div>
 @include('partials.cari-ajax', ['formId' => 'form-cari-cicilan', 'hasilId' => 'hasil-cicilan', 'sinkron' => ['status-cicilan', 'info-cicilan']])
+@include('pembayaran._modal_hapus_tagihan')
 
 <!-- Modal Dialog Preview Bukti Bayar / Struk Transfer -->
 <div class="modal fade" id="modalPreviewBukti" tabindex="-1" aria-labelledby="modalPreviewBuktiLabel" aria-hidden="true">

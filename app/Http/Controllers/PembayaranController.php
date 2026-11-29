@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Angsuran;
+use App\Models\KasKeluar;
 use App\Models\KasMasuk;
 use App\Models\KategoriKas;
 use App\Models\PengambilanKwitansi;
@@ -315,7 +316,6 @@ class PembayaranController extends Controller
     public function edit(Angsuran $angsuran)
     {
         $this->pastikanPengelola();
-        abort_unless((float) $angsuran->jumlah_bayar > 0, 404);
         $angsuran->load(['penghuni', 'kasMasuk']);
 
         return view('pembayaran.edit', compact('angsuran'));
@@ -324,33 +324,54 @@ class PembayaranController extends Controller
     public function update(Request $request, Angsuran $angsuran)
     {
         $this->pastikanPengelola();
-        abort_unless((float) $angsuran->jumlah_bayar > 0, 404);
-
-        $validated = $request->validate([
-            'jumlah_bayar' => 'required|numeric|min:1',
-            'tanggal_bayar' => 'required|date',
-            'metode_bayar' => 'nullable|string|max:255',
-            'no_referensi' => 'nullable|string|max:255',
+        $punyaBayar = (float) $angsuran->jumlah_bayar > 0;
+        $aturan = [
+            'angsuran_ke' => 'required|integer|min:1|max:1000',
+            'tanggal_jatuh_tempo' => 'required|date',
+            'jumlah_angsuran' => 'required|numeric|min:1',
             'keterangan' => 'nullable|string',
-            'bukti_bayar' => 'nullable|file|mimes:jpg,jpeg,png,pdf|max:5120',
             'alasan' => 'required|string|min:10|max:500',
-        ]);
+            'asal' => 'nullable|integer',
+        ];
+        if ($punyaBayar) {
+            $aturan['jumlah_bayar'] = 'required|numeric|min:1';
+            $aturan['tanggal_bayar'] = 'required|date';
+            $aturan['metode_bayar'] = 'nullable|string|max:255';
+            $aturan['no_referensi'] = 'nullable|string|max:255';
+            $aturan['bukti_bayar'] = 'nullable|file|mimes:jpg,jpeg,png,pdf|max:5120';
+        }
+        $validated = $request->validate($aturan);
 
         $angsuran->load(['penghuni', 'kasMasuk']);
-        $lama = (float) $angsuran->jumlah_bayar;
-        $baru = (float) $validated['jumlah_bayar'];
+        $bayarLama = (float) $angsuran->jumlah_bayar;
+        $bayarBaru = $punyaBayar ? (float) $validated['jumlah_bayar'] : $bayarLama;
+        $tagihanLama = (float) $angsuran->jumlah_angsuran;
+        $tagihanBaru = (float) $validated['jumlah_angsuran'];
         $lunasLama = $angsuran->status === 'lunas';
-        $lewat = $angsuran->tanggal_jatuh_tempo && $angsuran->tanggal_jatuh_tempo->isPast();
-        $status = $baru >= (float) $angsuran->jumlah_angsuran ? 'lunas' : ($lewat ? 'terlambat' : 'sebagian');
+        $lewatLama = $angsuran->tanggal_jatuh_tempo && $angsuran->tanggal_jatuh_tempo->isPast();
+        $lewatBaru = Carbon::parse($validated['tanggal_jatuh_tempo'])->isPast();
+        if ($bayarBaru <= 0) {
+            $status = $lewatBaru ? 'terlambat' : 'belum_bayar';
+        } elseif ($bayarBaru >= $tagihanBaru) {
+            $status = 'lunas';
+        } else {
+            $status = $lewatBaru ? 'terlambat' : 'sebagian';
+        }
 
         $buktiBaru = null;
-        if ($request->hasFile('bukti_bayar')) {
+        if ($punyaBayar && $request->hasFile('bukti_bayar')) {
             $buktiBaru = $request->file('bukti_bayar')->store('bukti-angsuran', 'public');
         }
 
-        DB::transaction(function () use ($angsuran, $validated, $lama, $baru, $lunasLama, $lewat, $status, $buktiBaru) {
+        DB::transaction(function () use ($angsuran, $validated, $punyaBayar, $bayarLama, $bayarBaru, $tagihanLama, $tagihanBaru, $lunasLama, $lewatLama, $lewatBaru, $status, $buktiBaru) {
             $penghuni = $angsuran->penghuni;
-            $penghuni->sisa_angsuran = max(0, (float) $penghuni->sisa_angsuran - ($baru - $lama));
+            $sisa = (float) $penghuni->sisa_angsuran - ($bayarBaru - $bayarLama);
+            $tertutupLama = $bayarLama > 0 && $bayarLama >= $tagihanLama;
+            $tertutupBaru = $bayarBaru > 0 && $bayarBaru >= $tagihanBaru;
+            if (!($tertutupLama && $tertutupBaru)) {
+                $sisa += ($tagihanBaru - $tagihanLama);
+            }
+            $penghuni->sisa_angsuran = max(0, $sisa);
             if ((float) $penghuni->sisa_angsuran <= 0) {
                 $penghuni->sisa_angsuran = 0;
                 $penghuni->sisa_tempo = 0;
@@ -366,16 +387,30 @@ class PembayaranController extends Controller
                 if ($lunasLama && $status !== 'lunas') {
                     $penghuni->sisa_tempo = (int) $penghuni->sisa_tempo + 1;
                 }
-                $this->sesuaikanTunggakan($penghuni, $lunasLama, $status === 'lunas', $lewat);
+                $this->sesuaikanTunggakan($penghuni, $lunasLama, $status === 'lunas', $lunasLama ? $lewatBaru : $lewatLama);
+                if (!$lunasLama && $status !== 'lunas' && $lewatLama !== $lewatBaru) {
+                    $tunggakan = (int) $penghuni->tunggakan;
+                    if ($lewatLama && !$lewatBaru && $tunggakan > 0) {
+                        $penghuni->tunggakan = $tunggakan - 1 > 0 ? $tunggakan - 1 : null;
+                    }
+                    if (!$lewatLama && $lewatBaru) {
+                        $penghuni->tunggakan = $tunggakan + 1;
+                    }
+                }
             }
             $penghuni->save();
 
             $dataAngsuran = [
-                'jumlah_bayar' => $baru,
-                'tanggal_bayar' => $validated['tanggal_bayar'],
+                'angsuran_ke' => (int) $validated['angsuran_ke'],
+                'tanggal_jatuh_tempo' => $validated['tanggal_jatuh_tempo'],
+                'jumlah_angsuran' => $tagihanBaru,
                 'status' => $status,
-                'keterangan' => $validated['keterangan'],
+                'keterangan' => $validated['keterangan'] ?? $angsuran->keterangan,
             ];
+            if ($punyaBayar) {
+                $dataAngsuran['jumlah_bayar'] = $bayarBaru;
+                $dataAngsuran['tanggal_bayar'] = $validated['tanggal_bayar'];
+            }
             if ($buktiBaru) {
                 $dataAngsuran['bukti_bayar'] = $buktiBaru;
             }
@@ -385,10 +420,52 @@ class PembayaranController extends Controller
                 $this->hapusBerkasAngsuran($buktiLama);
             }
 
-            $this->selaraskanKas($angsuran, $baru, $validated, $buktiBaru);
+            if ($punyaBayar) {
+                $this->selaraskanKas($angsuran, $bayarBaru, $validated, $buktiBaru);
+            }
         });
 
-        return redirect()->route('pembayaran.index')->with('success', 'Pembayaran angsuran berhasil diubah.');
+        return $this->kembaliSetelahTagihan($request, $angsuran, 'Data bayar bulanan berhasil diubah.');
+    }
+
+    public function destroyTagihan(Request $request, Angsuran $angsuran)
+    {
+        $this->pastikanPengelola();
+        $request->validate([
+            'alasan' => 'required|string|min:10|max:500',
+            'asal' => 'nullable|integer',
+        ]);
+
+        $bukti = [];
+        DB::transaction(function () use ($angsuran, &$bukti) {
+            $bukti = $this->hapusTagihan($angsuran);
+        });
+        $this->bersihkanBerkas($bukti);
+
+        return $this->kembaliSetelahTagihan($request, $angsuran, 'Data bayar bulanan berhasil dihapus.');
+    }
+
+    public function destroyTagihanMassal(Request $request)
+    {
+        $this->pastikanPengelola();
+        $validated = $request->validate([
+            'ids' => 'required|array|min:1|max:600',
+            'ids.*' => 'integer|distinct|exists:angsuran,id',
+            'alasan' => 'required|string|min:10|max:500',
+        ]);
+
+        $bukti = [];
+        DB::transaction(function () use ($validated, &$bukti) {
+            $baris = Angsuran::with('penghuni')->whereIn('id', $validated['ids'])->orderBy('id')->get();
+            foreach ($baris as $angsuran) {
+                $bukti = array_merge($bukti, $this->hapusTagihan($angsuran));
+            }
+        });
+        $this->bersihkanBerkas($bukti);
+
+        $jumlah = count($validated['ids']);
+
+        return back()->with('success', $jumlah . ' data bayar bulanan berhasil dihapus.');
     }
 
     public function destroy(Request $request, Angsuran $angsuran)
@@ -509,6 +586,91 @@ class PembayaranController extends Controller
 
         $perubahan['jumlah'] = $jumlahTerakhir;
         $terakhir->update($perubahan);
+    }
+
+    private function kembaliSetelahTagihan(Request $request, Angsuran $angsuran, string $pesan)
+    {
+        $asal = (int) $request->input('asal');
+        if ($asal > 0 && $asal === (int) $angsuran->penghuni_id) {
+            return redirect()->route('penghuni.show', $asal)->with('success', $pesan);
+        }
+
+        return redirect()->route('pembayaran.index')->with('success', $pesan);
+    }
+
+    /**
+     * Hapus satu baris tagihan bulanan beserta kas, kwitansi, dan berkasnya.
+     * Sisa pembayaran berkurang sebesar tagihan yang belum tertutup pembayaran.
+     *
+     * @return list<string>
+     */
+    private function hapusTagihan(Angsuran $angsuran): array
+    {
+        $penghuni = $angsuran->penghuni()->lockForUpdate()->first();
+        $tagihan = (float) $angsuran->jumlah_angsuran;
+        $bayar = (float) $angsuran->jumlah_bayar;
+        $lunas = $angsuran->status === 'lunas' || ($bayar > 0 && $bayar >= $tagihan);
+        $lewat = $angsuran->tanggal_jatuh_tempo && $angsuran->tanggal_jatuh_tempo->isPast();
+        $sisaTagihan = max(0, $tagihan - $bayar);
+
+        $penghuni->sisa_angsuran = max(0, (float) $penghuni->sisa_angsuran - $sisaTagihan);
+        if (!$lunas) {
+            $penghuni->sisa_tempo = max(0, (int) $penghuni->sisa_tempo - 1);
+            if ($lewat && (int) $penghuni->tunggakan > 0) {
+                $sisaTunggakan = (int) $penghuni->tunggakan - 1;
+                $penghuni->tunggakan = $sisaTunggakan > 0 ? $sisaTunggakan : null;
+            }
+        }
+        $masihTagihan = Angsuran::where('penghuni_id', $penghuni->id)
+            ->where('id', '!=', $angsuran->id)
+            ->where('status', '!=', 'lunas')
+            ->exists();
+        if (!$masihTagihan) {
+            $penghuni->sisa_angsuran = 0;
+            $penghuni->sisa_tempo = 0;
+            $penghuni->tunggakan = null;
+            $penghuni->status = 'lunas';
+        } elseif ((float) $penghuni->sisa_angsuran <= 0) {
+            $penghuni->sisa_angsuran = 0;
+            if ($penghuni->status === 'lunas') {
+                $penghuni->status = 'aktif';
+            }
+        } elseif ($penghuni->status === 'lunas') {
+            $penghuni->status = 'aktif';
+        }
+        $penghuni->save();
+
+        $kas = KasMasuk::where('angsuran_id', $angsuran->id)->get();
+        $bukti = array_values(array_filter(array_merge(
+            [$angsuran->bukti_bayar],
+            $kas->pluck('bukti_file')->all()
+        )));
+        KasMasuk::where('angsuran_id', $angsuran->id)->delete();
+        PengambilanKwitansi::where('angsuran_id', $angsuran->id)->delete();
+        $angsuran->delete();
+
+        return $bukti;
+    }
+
+    private function bersihkanBerkas(array $berkas): void
+    {
+        foreach (array_unique($berkas) as $path) {
+            if (!is_string($path) || $path === '') {
+                continue;
+            }
+            if (str_starts_with($path, 'bukti-angsuran/')) {
+                $this->hapusBerkasAngsuran($path);
+                continue;
+            }
+            if (!str_starts_with($path, 'bukti-kas/')) {
+                continue;
+            }
+            $masihDipakai = KasMasuk::where('bukti_file', $path)->exists()
+                || KasKeluar::where('bukti_file', $path)->exists();
+            if (!$masihDipakai && Storage::disk('public')->exists($path)) {
+                Storage::disk('public')->delete($path);
+            }
+        }
     }
 
     private function hapusBerkasAngsuran(?string $path): void

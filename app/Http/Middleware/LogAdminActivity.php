@@ -131,12 +131,24 @@ class LogAdminActivity
                 $ke = $request->input('angsuran_ke', '-');
                 $desc = "Mencatat penerimaan pembayaran angsuran ke-{$ke} sebesar Rp {$nominal}";
             } elseif (in_array($method, ['PUT', 'PATCH'])) {
-                $nominal = number_format((float) $request->input('jumlah_bayar', 0), 0, ',', '.');
                 $alasan = $request->input('alasan', '-');
-                $desc = "Mengubah pembayaran angsuran menjadi Rp {$nominal}. Alasan: {$alasan}";
+                $tagihan = number_format((float) $request->input('jumlah_angsuran', 0), 0, ',', '.');
+                if ($request->filled('jumlah_bayar')) {
+                    $nominal = number_format((float) $request->input('jumlah_bayar', 0), 0, ',', '.');
+                    $desc = "Mengubah data bayar bulanan menjadi tagihan Rp {$tagihan} dan pembayaran Rp {$nominal}. Alasan: {$alasan}";
+                } else {
+                    $desc = "Mengubah data bayar bulanan menjadi tagihan Rp {$tagihan}. Alasan: {$alasan}";
+                }
             } elseif ($method === 'DELETE') {
                 $alasan = $request->input('alasan', '-');
-                $desc = "Menghapus pembayaran angsuran. Alasan: {$alasan}";
+                if (str_contains($routeName ?? '', 'tagihan') || str_contains($path, 'tagihan')) {
+                    $jumlah = count((array) $request->input('ids', []));
+                    $desc = $jumlah > 1
+                        ? "Menghapus {$jumlah} data bayar bulanan. Alasan: {$alasan}"
+                        : "Menghapus data bayar bulanan. Alasan: {$alasan}";
+                } else {
+                    $desc = "Menghapus pembayaran angsuran. Alasan: {$alasan}";
+                }
             } elseif (str_contains($path, 'create')) {
                 $desc = "Membuka formulir input pembayaran angsuran cicilan";
             } elseif ($request->route('angsuran')) {

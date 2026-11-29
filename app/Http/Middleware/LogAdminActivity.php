@@ -130,6 +130,13 @@ class LogAdminActivity
                 $nominal = number_format((float) $request->input('jumlah_bayar', 0), 0, ',', '.');
                 $ke = $request->input('angsuran_ke', '-');
                 $desc = "Mencatat penerimaan pembayaran angsuran ke-{$ke} sebesar Rp {$nominal}";
+            } elseif (in_array($method, ['PUT', 'PATCH'])) {
+                $nominal = number_format((float) $request->input('jumlah_bayar', 0), 0, ',', '.');
+                $alasan = $request->input('alasan', '-');
+                $desc = "Mengubah pembayaran angsuran menjadi Rp {$nominal}. Alasan: {$alasan}";
+            } elseif ($method === 'DELETE') {
+                $alasan = $request->input('alasan', '-');
+                $desc = "Menghapus pembayaran angsuran. Alasan: {$alasan}";
             } elseif (str_contains($path, 'create')) {
                 $desc = "Membuka formulir input pembayaran angsuran cicilan";
             } elseif ($request->route('angsuran')) {

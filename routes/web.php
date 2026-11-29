@@ -52,6 +52,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
         // Pembayaran Create & Store (HARUS terdaftar SEBELUM /pembayaran/{angsuran})
         Route::get('/pembayaran/create', [PembayaranController::class, 'create'])->name('pembayaran.create');
         Route::post('/pembayaran', [PembayaranController::class, 'store'])->name('pembayaran.store');
+        Route::get('/pembayaran/{angsuran}/edit', [PembayaranController::class, 'edit'])->name('pembayaran.edit');
+        Route::put('/pembayaran/{angsuran}', [PembayaranController::class, 'update'])->name('pembayaran.update');
+        Route::delete('/pembayaran/{angsuran}', [PembayaranController::class, 'destroy'])->name('pembayaran.destroy');
 
         Route::get('/kwitansi/pengambilan', [PengambilanKwitansiController::class, 'index'])->name('kwitansi.index');
         Route::post('/kwitansi/pengambilan', [PengambilanKwitansiController::class, 'store'])->name('kwitansi.store');

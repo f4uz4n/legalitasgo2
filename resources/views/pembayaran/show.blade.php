@@ -14,6 +14,9 @@
             </a>
             <div class="d-flex gap-2">
                 @if(auth()->user()->isAdmin() && (float) $angsuran->jumlah_bayar > 0)
+                    <a href="{{ route('pembayaran.edit', $angsuran) }}" class="btn btn-outline-warning rounded-3">
+                        <i class="bi bi-pencil"></i> Ubah / Hapus
+                    </a>
                     @if($angsuran->pengambilanKwitansi)
                         <span class="btn btn-success rounded-3 disabled">
                             <i class="bi bi-check2-circle"></i> Diambil {{ $angsuran->pengambilanKwitansi->tanggal_ambil->format('d/m/Y') }}

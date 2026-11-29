@@ -491,6 +491,11 @@
                                 <i class="bi bi-receipt"></i> <span class="d-none d-lg-inline">Kwitansi</span>
                             </a>
 
+                            @if(Auth::user()->isAdmin() && (float) $a->jumlah_bayar > 0)
+                            <a href="{{ route('pembayaran.edit', $a) }}" class="btn btn-sm btn-outline-warning" title="Ubah atau hapus pembayaran">
+                                <i class="bi bi-pencil"></i>
+                            </a>
+                            @endif
                             @if(Auth::user()->isAdmin() && $a->status !== 'lunas')
                             <a href="{{ route('pembayaran.create', ['angsuran_id' => $a->id]) }}" class="btn btn-sm btn-primary" title="Catat Pembayaran">
                                 <i class="bi bi-cash-stack"></i> Bayar
@@ -584,9 +589,16 @@
                         @endif
                     </td>
                     <td class="text-center">
-                        <a href="{{ route('pembayaran.show', $bayar->id) }}" class="btn btn-sm btn-outline-primary">
-                            <i class="bi bi-receipt"></i> Kwitansi
-                        </a>
+                        <div class="d-inline-flex gap-1">
+                            <a href="{{ route('pembayaran.show', $bayar->id) }}" class="btn btn-sm btn-outline-primary">
+                                <i class="bi bi-receipt"></i> Kwitansi
+                            </a>
+                            @if(Auth::user()->isAdmin())
+                            <a href="{{ route('pembayaran.edit', $bayar) }}" class="btn btn-sm btn-outline-warning">
+                                <i class="bi bi-pencil"></i> Ubah
+                            </a>
+                            @endif
+                        </div>
                     </td>
                 </tr>
                 @empty
